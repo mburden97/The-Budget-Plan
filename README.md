@@ -2,15 +2,14 @@
 
 A personal, local-only budget app. Everything lives in **one encrypted file** that
 you can back up or copy anywhere. No accounts, no cloud service, no telemetry. The
-only network access is an optional price refresh for investments (see
-[SECURITY.md](SECURITY.md)).
+only network access is an optional price refresh for investments.
 
 ## Features
 
 | Page | What it does |
 |---|---|
 | **Home** | Net worth trend, money in/out, left to assign, month spending ring, category bars, debt-free date, emergency fund, investments, sinking funds, and nudges (stale balances, uncategorized transactions, funds falling behind). **Log** a loan payment (lowers the loan balance) or a transfer to savings (raises the savings balance, lowers the source account; optionally for a sinking fund, which updates its Saved) right from the home page. **Next 14 days**: repeating bills and paychecks projected against the checking balance, with a warning if it could go below $0. The emergency fund is the flagged savings balance minus what sinking funds have saved. Optional background video: put `home-bg.mp4` (or `.webm`) in `web/static/` (git-ignored); it loops muted under a 65% tint |
-| **Documents** | Every financial document in one place: upload a lease, a policy, a statement or a pay stub, then drop a newer version on top whenever it changes. Each document keeps its history, shows **Last updated**, and can be viewed or downloaded. Files are encrypted one by one (see [SECURITY.md](SECURITY.md)) and kept in `data/documents/`, not in the vault, so saving stays fast. Nothing here feeds the rest of the app, except that a CSV can be handed straight to the Transactions import |
+| **Documents** | Every financial document in one place: upload a lease, a policy, a statement or a pay stub, then drop a newer version on top whenever it changes. Each document keeps its history, shows **Last updated**, and can be viewed or downloaded. Files are encrypted one by one and kept in `data/documents/`, not in the vault, so saving stays fast. Nothing here feeds the rest of the app, except that a CSV can be handed straight to the Transactions import |
 | **Budget → Plan** | Categories (income / expense / savings / debt, add your own) and editable line items at any frequency. A new vault can start with a dozen common lines at $0, to rename, fill in or delete. Months are counted as **two paychecks** by default (bi-weekly ×2, weekly ×4; 3rd-paycheck months shown as yearly windfalls) or averaged over the year. Left to assign, savings rate, essential flags |
 | **Budget → Plan ahead** | Save how the plan should change later (say, once the emergency fund is full). The home page says when it's time to switch, and the net worth projection counts it from then |
 | **Budget → Actual** | Planned vs. actual per line item for any month |
@@ -55,8 +54,7 @@ python -m venv .venv
 ```
 
 A passphrase is required. Keep it in a password manager, and create a **recovery code** in
-Settings (print it and keep it offline): without one or the other the vault can't be opened
-(see SECURITY.md).
+Settings (print it and keep it offline): without one or the other the vault can't be opened.
 
 ## Where your data lives
 
