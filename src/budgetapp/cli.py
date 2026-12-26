@@ -6,6 +6,7 @@ import argparse
 import os
 import threading
 import webbrowser
+from datetime import date
 from pathlib import Path
 
 from budgetapp import __version__
@@ -65,12 +66,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="for developing the app: a separate data-dev vault that opens with no passphrase. "
         "Use made-up data only.",
     )
+    parser.add_argument(
+        "--sample", action="store_true",
+        help="with --dev: fill an empty dev vault with six months of made-up finances",
+    )
     parser.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     parser.add_argument(
         "--idle-minutes", type=int, default=15, help="auto-lock after inactivity (default: 15)"
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
+    if args.sample and not args.dev:
+        parser.error("--sample only works with --dev, so it can't touch a real vault")
     if args.port is None:
         args.port = DEV_PORT if args.dev else PORT
     if args.data_dir is None:
@@ -91,6 +98,22 @@ def prepare_dev_vault(store) -> bool:
     return True
 
 
+def add_sample(store) -> str:
+    """Dev mode: load the made-up finances. Returns a line to print; never overwrites data."""
+    from budgetapp import sample
+
+    if not store.unlock_blank():
+        return "The sample wasn't added: this vault has a passphrase."
+    try:
+        with store.write() as conn:
+            count = sample.load(conn, date.today())
+        return f"Added {count} sample transactions."
+    except ValueError as exc:
+        return str(exc)
+    finally:
+        store.lock()
+
+
 def serve(args: argparse.Namespace) -> int:
     import waitress
 
@@ -101,6 +124,8 @@ def serve(args: argparse.Namespace) -> int:
     store = Store(data_dir / "budget.vault", backup_dir=data_dir / "backups")
     if args.dev:
         prepare_dev_vault(store)
+    if args.sample:
+        print(add_sample(store))
     app = create_app(store, port=args.port, dev=args.dev)
 
     stop = threading.Event()

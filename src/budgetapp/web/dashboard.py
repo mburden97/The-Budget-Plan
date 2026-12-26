@@ -69,7 +69,10 @@ def index():
         loans=[loan for loan in all_loans if loan.balance_cents > 0],
         cash_accounts=cash_accounts,
         late_charges=late_charges,
-        recovery_missing=not current_store().has_recovery_code,
+        # A dev-mode vault has no passphrase to lose.
+        recovery_missing=not (
+            current_store().has_recovery_code or current_store().passphrase_blank
+        ),
         upcoming=upcoming,
         promo_alerts=[
             (loan, check) for loan in all_loans
