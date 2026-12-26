@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from budgetapp import planning, transactions
+from budgetapp import ahead, goals, planning, transactions
 from budgetapp import subscriptions as subs
 from budgetapp.dates import add_months, parse_month
 from budgetapp.money import parse_money
@@ -138,9 +138,16 @@ def index():
     with current_store().read() as conn:
         categories = planning.list_categories(conn)
         groups = planning.grouped(conn)
+        changes = ahead.list_changes(conn)
+        fund = goals.emergency_fund(conn)
         mode = planning.budget_mode(conn)
     return render_template(
         "budget.html",
+        ahead=[
+            (c, c.due(date.today(), fund),
+             planning.summarize(ahead.groups_after(groups, [c])).unallocated_cents)
+            for c in changes
+        ],
         categories=categories,
         groups=groups,
         mode=mode,
@@ -148,6 +155,93 @@ def index():
         frequencies=planning.FREQUENCIES,
         kinds=planning.KINDS,
     )
+
+
+# ---------------------------------------------------------------- planned changes
+def _ahead_page(change_id: int | None):
+    with current_store().read() as conn:
+        try:
+            change = ahead.get_change(conn, change_id) if change_id is not None else None
+        except LookupError:
+            abort(404)
+        groups = planning.grouped(conn)
+    return render_template(
+        "ahead.html",
+        change=change,
+        changed={line.item.id: line for line in change.lines} if change else {},
+        groups=groups,
+        frequencies=planning.FREQUENCIES,
+    )
+
+
+def _save_ahead(change_id: int | None):
+    form = request.form
+    try:
+        with current_store().write() as conn:
+            items = [i for g in planning.grouped(conn) for i in g.items]
+            ahead.save_change(
+                conn,
+                change_id=change_id,
+                name=forms.text(form, "name", "Name", required=True, max_len=60),
+                starts_on=forms.day(form, "starts_on", "Start date"),
+                when_fund_full=forms.checkbox(form, "when_fund_full"),
+                lines={
+                    i.id: (parse_money(form[f"amount-{i.id}"], label=i.name),
+                           form.get(f"frequency-{i.id}", i.frequency))
+                    for i in items if f"amount-{i.id}" in form
+                },
+            )
+        flash("Planned change saved.", "info")
+    except ValueError as exc:
+        flash(str(exc), "error")
+        if change_id is None:
+            return redirect(url_for("budget.new_ahead"))
+        return redirect(url_for("budget.edit_ahead", change_id=change_id))
+    except LookupError:
+        abort(404)
+    return redirect(url_for("budget.index", _anchor="ahead"))
+
+
+@bp.get("/ahead")
+def new_ahead():
+    return _ahead_page(None)
+
+
+@bp.post("/ahead")
+def add_ahead():
+    return _save_ahead(None)
+
+
+@bp.get("/ahead/<int:change_id>")
+def edit_ahead(change_id: int):
+    return _ahead_page(change_id)
+
+
+@bp.post("/ahead/<int:change_id>")
+def save_ahead(change_id: int):
+    return _save_ahead(change_id)
+
+
+@bp.post("/ahead/<int:change_id>/switch")
+def switch_ahead(change_id: int):
+    try:
+        with current_store().write() as conn:
+            change = ahead.switch(conn, change_id)
+        flash(f"Switched to {change.name}: {len(change.lines)} line(s) updated.", "info")
+    except LookupError:
+        abort(404)
+    return redirect(url_for("budget.index"))
+
+
+@bp.post("/ahead/<int:change_id>/delete")
+def delete_ahead(change_id: int):
+    try:
+        with current_store().write() as conn:
+            ahead.delete_change(conn, change_id)
+        flash("Planned change deleted. Today's plan is untouched.", "info")
+    except LookupError:
+        abort(404)
+    return redirect(url_for("budget.index"))
 
 
 @bp.post("/items")

@@ -28,6 +28,10 @@ _CADENCES = (
     ("Twice a year", 182, 165, 200, 2),
     ("Yearly", 365, 330, 400, 1),
 )
+# A couple of charges days apart are a new plan being changed, not a weekly bill: weekly takes
+# this many charges to show. Until then the plan is taken to be monthly, as nearly all are.
+WEEKLY_MIN_CHARGES = 4
+_LIKELY_MONTHLY = ("Likely monthly", 30, 0, 24, 12)
 
 
 @dataclass(frozen=True)
@@ -61,16 +65,33 @@ class Subscription:
         return [c for c in self.charges if c.amount_cents > 0]
 
     @property
+    def _gaps(self) -> list[int]:
+        """Days between charges."""
+        days = sorted({c.posted_on for c in self._basis})
+        return [(b - a).days for a, b in zip(days, days[1:], strict=False)]
+
+    @property
     def typical_cents(self) -> int:
-        amounts = [c.amount_cents for c in self._basis]
-        return Counter(amounts).most_common(1)[0][0] if amounts else self.last.amount_cents
+        """What it costs now: the usual price of the last three charges, not of all time.
+
+        A charge well ahead of schedule is a plan being changed, so its price is the new one.
+        """
+        recent = [c.amount_cents for c in self._basis][:-4:-1]  # newest first, which wins ties
+        if not recent:
+            return self.last.amount_cents
+        cadence, gaps = self.cadence, self._gaps
+        if cadence and cadence[0] != "Weekly" and gaps[-1] < cadence[1] * 0.6:
+            return recent[0]
+        return Counter(recent).most_common(1)[0][0]
 
     @property
     def cadence(self) -> tuple | None:
-        days = sorted({c.posted_on for c in self._basis})
-        if len(days) < 2:
+        gaps = self._gaps
+        if not gaps:
             return None
-        gap = statistics.median((b - a).days for a, b in zip(days, days[1:], strict=False))
+        gap = statistics.median(gaps)
+        if gap < 25 and len(gaps) + 1 < WEEKLY_MIN_CHARGES:
+            return _LIKELY_MONTHLY
         return next((c for c in _CADENCES if c[2] <= gap <= c[3]), None)
 
     @property

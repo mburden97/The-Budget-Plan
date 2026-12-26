@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date, timedelta
 from decimal import Decimal
 
-from budgetapp import brokerage, goals, loans, networth, planning, transactions
+from budgetapp import ahead, brokerage, goals, loans, networth, planning, transactions
 from budgetapp.dates import add_months, day_in_month
 
 MONTHS = 6
@@ -133,6 +133,11 @@ def load(conn: sqlite3.Connection, today: date) -> int:
     goals.add_fund(
         conn, name="Summer trip", target_cents=120000, saved_cents=35000,
         due_date=add_months(today, 9),
+    )
+    ahead.save_change(
+        conn, name="After the emergency fund", starts_on=add_months(today, 6), when_fund_full=True,
+        lines={lines["Emergency fund"]: (5000, "semimonthly"),
+               lines["Index funds"]: (55000, "monthly")},
     )
     return added
 

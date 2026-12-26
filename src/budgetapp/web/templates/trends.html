@@ -144,6 +144,7 @@
     Loans follow their payment schedules on the Loans page{% if options.payoffs %},
     and once one is paid off its payment is saved and invested in the same split as your plan{% endif %}.
     {% if projected.windfall_cents %}The 3rd-paycheck months add about {{ projected.windfall_cents|money }}/mo.{% endif %}
+    {% for c in projected.changes %}Your planned change “{{ c.name }}” counts from its first full month after {{ c.starts_on }}. {% endfor %}
     Card balances and other assets stay where they are; pay changes and market swings aren't predicted.
     {% if projected.stuck %}Held at today's balance because the payment doesn't cover the interest: {{ projected.stuck|join(', ') }}.{% endif %}</p>
 </section>

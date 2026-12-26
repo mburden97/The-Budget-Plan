@@ -40,7 +40,42 @@
   {% if mode == 'two_paycheck' %}Two-paycheck month: bi-weekly lines count &times;2, weekly &times;4; 3rd paychecks are windfalls.
   {% else %}Average month: every line is averaged over the year.{% endif %}
   <a href="{{ url_for('settings.index') }}">Change</a> · Click any value to edit it, then Save.
+  · <a href="{{ url_for('budget.new_ahead') }}">Plan ahead</a>
 </p>
+
+{% for change, due, left_then in ahead %}
+<section class="panel" {% if loop.first %}id="ahead"{% endif %}>
+  <header class="panel-head">
+    <h2>{{ change.name }}</h2>
+    <span class="pill-label {{ 'warn' if due }}">{% if due == 'full' %}Emergency fund full: time to switch{% elif due %}Time to switch{% else %}Starts {{ change.starts_on }}{% endif %}</span>
+    <a class="push-right" href="{{ url_for('budget.edit_ahead', change_id=change.id) }}">Edit</a>
+  </header>
+  <div class="table-wrap">
+  <table class="items">
+    <thead><tr><th>Item</th><th class="num">Now</th><th class="num">Then</th><th class="num">Change / mo</th></tr></thead>
+    <tbody>
+      {% for l in change.lines %}
+      <tr><td>{{ l.item.name }}</td><td class="num">{{ l.item.monthly_cents|money }}</td>
+        <td class="num"><strong>{{ l.after.monthly_cents|money }}</strong></td>
+        <td class="num">{{ '+' if l.difference_cents > 0 }}{{ l.difference_cents|money }}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr class="total-row"><td>Left to assign then</td><td></td>
+      <td class="num {{ 'bad' if left_then < 0 }}">{{ left_then|money }}</td><td></td></tr></tfoot>
+  </table>
+  </div>
+  <div class="form-actions">
+    <form method="post" action="{{ url_for('budget.switch_ahead', change_id=change.id) }}" class="inline"
+      {% if not due %}data-confirm="Switch to {{ change.name }} now, before it's due?"{% endif %}>
+      {{ csrf_field() }}<button type="submit" {% if not due %}class="secondary"{% endif %}>Switch to this plan</button>
+    </form>
+    <form method="post" action="{{ url_for('budget.delete_ahead', change_id=change.id) }}" class="inline"
+      data-confirm="Delete this planned change?">
+      {{ csrf_field() }}<button type="submit" class="danger">Delete</button>
+    </form>
+  </div>
+</section>
+{% endfor %}
 
 {% for group in groups %}
 {% set cat = group.category %}

@@ -25,6 +25,10 @@
     <div class="flash flash-warn">Balance check-in due for {{ stale|map(attribute='name')|join(', ') }}.
       <a href="{{ url_for('networth.index') }}">Update balances &rarr;</a></div>
     {% endif %}
+    {% for change, why in changes_due %}
+    <div class="flash flash-info">{% if why == 'full' %}Your emergency fund is full. {% endif %}Time to switch to
+      “{{ change.name }}”. <a href="{{ url_for('budget.index', _anchor='ahead') }}">Review and switch &rarr;</a></div>
+    {% endfor %}
     {% if month.uncategorized_count %}
     <div class="flash flash-warn">{{ month.uncategorized_count }} transaction(s) this month need a category.
       <a href="{{ url_for('transactions.index', show='uncategorized') }}">Categorize &rarr;</a></div>

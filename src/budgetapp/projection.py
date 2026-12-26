@@ -14,6 +14,7 @@ Assumptions (the Trends page spells them out):
   savings, split between cash and investments in the same proportions as the plan's own
   savings lines (all cash if the plan has no investing lines).
 - In two-paycheck mode the yearly 3rd-paycheck months can count, averaged per month.
+- Changes planned ahead (ahead.py) count from their first full month.
 - Cards, other assets and other debts stay where they are.
 """
 
@@ -25,7 +26,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from budgetapp import brokerage, loans, networth, planning
+from budgetapp import ahead, brokerage, loans, networth, planning
 from budgetapp.dates import add_months, month_start
 from budgetapp.money import round_cents
 
@@ -65,6 +66,7 @@ class Projection:
     debt_free: date | None  # last loan payment (None: no loans, or one never pays off)
     positive: date | None  # first month net worth goes above $0, if it starts at or below
     stuck: list[str]  # loans whose payment doesn't cover the interest (held as they are)
+    changes: tuple[ahead.PlanChange, ...] = ()  # planned changes that start within the projection
 
     @property
     def start(self) -> Point:
@@ -131,11 +133,17 @@ def project(
     )
 
     groups = planning.grouped(conn)
-    summary = planning.summarize(groups)
     payouts = brokerage.dividends(brokerage.list_holdings(conn))
-    to_cash, to_invest = split_savings(groups)
-    unassigned = summary.unallocated_cents
-    windfall = round(summary.windfall_per_year_cents / 12) if windfalls else 0
+    planned_changes = ahead.list_changes(conn)
+
+    def monthly(plan: list[planning.Group]) -> tuple[int, int, int, int]:
+        """(to cash, to investments, left to assign, windfalls) for a version of the plan."""
+        summary = planning.summarize(plan)
+        extra = round(summary.windfall_per_year_cents / 12) if windfalls else 0
+        return *split_savings(plan), summary.unallocated_cents, extra
+
+    current = monthly(groups)
+    to_cash, to_invest, unassigned, windfall = current  # moves on as planned changes start
 
     schedules: dict[int, list[loans.Payment]] = {}
     stuck: list[str] = []
@@ -176,6 +184,9 @@ def project(
     points = [Point(today, sum(cash.values()), invested, other_assets, owed(today))]
     for i in range(1, months + 1):
         when = add_months(month_start(today), i)
+        started = [c for c in planned_changes if c.starts_on <= add_months(when, -1)]
+        if started:  # the month that ends at `when` is a full one on the new plan
+            to_cash, to_invest, unassigned, windfall = monthly(ahead.groups_after(groups, started))
         for account_id, rate in rates.items():
             if rate and cash[account_id] > 0:
                 cash[account_id] += round_cents(Decimal(cash[account_id]) * rate)
@@ -202,16 +213,17 @@ def project(
         positive = next((p.when for p in points[1:] if p.net_cents > 0), None)
     return Projection(
         points=points,
-        to_cash_cents=to_cash,
+        to_cash_cents=current[0],
         dividend_yield=payouts.reinvest_yield,
         payout_yield=payouts.payout_yield,
-        to_invest_cents=to_invest,
-        unassigned_cents=unassigned,
-        windfall_cents=windfall,
+        to_invest_cents=current[1],
+        unassigned_cents=current[2],
+        windfall_cents=current[3],
         savings_account=target.name if target else None,
         savings_apy=target.apy if target else None,
         growth=growth,
         debt_free=debt_free,
         positive=positive,
         stuck=stuck,
+        changes=tuple(c for c in planned_changes if c.starts_on <= add_months(points[-1].when, -1)),
     )

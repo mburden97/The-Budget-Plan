@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Plan ahead · Budget{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('budget.index') }}">&larr; Plan</a>
+<h1>{{ 'Edit ' ~ change.name if change else 'Plan ahead' }}</h1>
+<p class="muted">Set the plan as it should be from a later date. Only the lines you change here are saved, so
+  edits to the rest of your plan before then still count. Nothing switches by itself: the home page tells you
+  when it's time.</p>
+
+<form method="post" action="{{ url_for('budget.save_ahead', change_id=change.id) if change else url_for('budget.add_ahead') }}">
+  {{ csrf_field() }}
+  <section class="panel">
+    <div class="grid-form">
+      <label>Name <input name="name" value="{{ change.name if change else '' }}" maxlength="60" required
+        placeholder="e.g. After the emergency fund"></label>
+      <label>Starts on <input type="date" name="starts_on" value="{{ change.starts_on if change else '' }}" required></label>
+      <label class="check wide"><input type="checkbox" name="when_fund_full" value="1" {{ 'checked' if change and change.when_fund_full }}>
+        Tell me sooner if the emergency fund reaches its target first</label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="table-wrap">
+    <table class="items">
+      <thead><tr><th>Item</th><th class="num">Now</th><th class="num">Then</th><th>Frequency</th></tr></thead>
+      <tbody>
+        {% for group in groups if group.items %}
+        <tr><th colspan="4">{{ group.category.name }}</th></tr>
+        {% for i in group.items %}
+        {% set then = changed.get(i.id) %}
+        <tr>
+          <td>{{ i.name }}</td>
+          <td class="num muted">{{ i.monthly_cents|money }}/mo</td>
+          <td class="num"><input name="amount-{{ i.id }}" value="{{ (then.amount_cents if then else i.amount_cents)|money_input }}"
+            inputmode="decimal" class="amount" required aria-label="{{ i.name }} amount then"></td>
+          <td><select name="frequency-{{ i.id }}" aria-label="{{ i.name }} frequency then">
+            {% for key, (label, _) in frequencies.items() %}
+            <option value="{{ key }}" {{ 'selected' if key == (then.frequency if then else i.frequency) }}>{{ label }}</option>
+            {% endfor %}
+          </select></td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="form-actions"><button type="submit">Save planned change</button></div>
+    <p class="hint">Need a line that doesn't exist yet? Add it to the plan at $0 first, then set its amount here.</p>
+  </section>
+</form>
+{% endblock %}

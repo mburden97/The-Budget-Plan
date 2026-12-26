@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 
-from budgetapp import brokerage, cashflow, goals, loans, planning, transactions
+from budgetapp import ahead, brokerage, cashflow, goals, loans, planning, transactions
 from budgetapp import networth as nw
 from budgetapp import settings as prefs
 from budgetapp import subscriptions as subs
@@ -39,6 +39,7 @@ def index():
         cash_accounts = nw.list_accounts(conn, types=("cash",))
         late_charges = len(subs.charges_after_cancel(conn))
         upcoming = cashflow.forecast(conn, today)
+        changes = [(c, c.due(today, emergency)) for c in ahead.list_changes(conn)]
 
     spending = sum(g.actual_cents for g in month.groups if g.category.kind in ("expense", "debt"))
     saving = sum(g.actual_cents for g in month.groups if g.category.kind == "savings")
@@ -74,6 +75,7 @@ def index():
             current_store().has_recovery_code or current_store().passphrase_blank
         ),
         upcoming=upcoming,
+        changes_due=[(c, why) for c, why in changes if why],
         promo_alerts=[
             (loan, check) for loan in all_loans
             if (check := loans.promo_check(loan, today)) and not check.on_track

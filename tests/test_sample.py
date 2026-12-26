@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from budgetapp import cashflow, cli, loans, planning, sample
+from budgetapp import ahead, cashflow, cli, loans, planning, sample
 from budgetapp import networth as nw
 from budgetapp import transactions as tx
 from budgetapp.store import Store
@@ -22,6 +22,9 @@ def test_sample_fills_every_page_and_balances(conn, today):
     assert len(names) == len(set(names)) == before + 3  # starter lines reused, three added
     assert planning.summarize(groups).unallocated_cents >= 0  # the plan doesn't overspend
     assert len(loans.list_loans(conn)) == 2
+    [change] = ahead.list_changes(conn)
+    then = planning.summarize(ahead.groups_after(groups, [change]))
+    assert then.unallocated_cents == planning.summarize(groups).unallocated_cents
     assert all(loans.promo_check(x, today).on_track for x in loans.list_loans(conn)
                if x.promo_ends_on)
     assert conn.execute("SELECT MAX(posted_on) FROM transactions").fetchone()[0] <= str(today)

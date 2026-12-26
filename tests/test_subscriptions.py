@@ -155,3 +155,31 @@ def test_cancelled_subscription_flags_later_charges(conn, lines):
 
 def test_no_subscription_line(conn):
     assert subs.subscription_lines(conn) == [] and subs.itemize(conn) == []
+
+
+def _plan(*charges):
+    return subs.Subscription("Plan", "PLAN", [subs.Charge(d, c, "Card") for d, c in charges])
+
+
+def test_a_new_plan_changed_within_days_is_not_weekly():
+    plan = _plan((date(2026, 9, 2), 5000), (date(2026, 9, 8), 6200))
+    assert (plan.cadence_label, plan.typical_cents, plan.monthly_cents) == (
+        "Likely monthly", 6200, 6200,
+    )
+    assert plan.is_active(TODAY) and plan.next_due(TODAY) == date(2026, 10, 8)
+
+    weekly = _plan(*[(date(2026, 8, day), 1000) for day in (3, 10, 17, 24)])
+    assert (weekly.cadence_label, weekly.monthly_cents) == ("Weekly", 4333)
+
+
+def test_the_price_is_the_current_one():
+    raised = _plan(*[(date(2026, m, 5), 1500) for m in range(1, 6)],
+                   *[(date(2026, m, 5), 1700) for m in (6, 7, 8)])
+    assert (raised.typical_cents, raised.monthly_cents) == (1700, 1700)
+    one_odd = _plan(*[(date(2026, m, 5), c) for m, c in ((6, 1500), (7, 2100), (8, 1500))])
+    assert one_odd.typical_cents == 1500  # one unusual month doesn't change the price
+
+
+def test_an_upgrade_partway_through_the_month_sets_the_new_price():
+    upgraded = _plan(*[(date(2026, m, 28), 2000) for m in (5, 6, 7, 8)], (date(2026, 9, 7), 9000))
+    assert (upgraded.cadence_label, upgraded.monthly_cents) == ("Monthly", 9000)
